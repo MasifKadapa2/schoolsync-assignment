@@ -1,20 +1,39 @@
-# SchoolSync: fill in every target. On a machine with only Python 3.11+ and PostgreSQL 16,
-#   make setup migrate seed run   starts the service, and   make test   runs all your tests.
-# Settings come from the environment (see .env.example). Keep these targets; add more if you like.
+# SchoolSync. On a machine with only Python 3.11+ and PostgreSQL 16:
+#   make setup migrate seed run   starts the service, and   make test   runs all the tests.
+# Settings come from environment variables, or a .env file for local work (see .env.example).
+# Every recipe calls the virtual environment's programs directly, so nothing needs activating.
 
-.PHONY: setup migrate seed run test
+PYTHON ?= python3
+VENV   := .venv
+BIN    := $(VENV)/bin
+HOST   ?= 127.0.0.1
+PORT   ?= 8000
 
-setup:    ## create a virtual environment and install dependencies
-	@echo "TODO: make setup" && exit 1
+.PHONY: setup migrate seed run test lint format
 
-migrate:  ## create every table your service needs, on an empty database
-	@echo "TODO: make migrate" && exit 1
+setup:    ## create the virtual environment and install the service with its dev tools
+	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
+		|| { echo "Python 3.11 or later is required (found: $$($(PYTHON) --version))."; exit 1; }
+	$(PYTHON) -m venv $(VENV)
+	$(BIN)/python -m pip install --quiet --upgrade pip
+	$(BIN)/python -m pip install --quiet -e ".[dev]"
 
-seed:     ## load the raw rows (hint: python seed/load_seed.py)
-	@echo "TODO: make seed" && exit 1
+migrate:  ## create every table the service needs, on an empty database
+	@echo "TODO: make migrate (commit 2)" && exit 1
+
+seed:     ## load the raw rows with the unchanged seed/load_seed.py
+	@echo "TODO: make seed (commit 2)" && exit 1
 
 run:      ## start the API on http://localhost:8000
-	@echo "TODO: make run" && exit 1
+	$(BIN)/uvicorn app.main:create_app --factory --host $(HOST) --port $(PORT)
 
-test:     ## run your unit and database tests, then tests/public against the running service
-	@echo "TODO: make test" && exit 1
+test:     ## unit and API tests (database and public tests join in later commits)
+	$(BIN)/pytest
+
+lint:     ## check style, import order and security rules
+	$(BIN)/ruff check .
+	$(BIN)/ruff format --check .
+
+format:   ## fix formatting and import order
+	$(BIN)/ruff check --fix .
+	$(BIN)/ruff format .

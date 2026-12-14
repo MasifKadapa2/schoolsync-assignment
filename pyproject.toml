@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "schoolsync"
+version = "0.1.0"
+description = "Schema registry and clean-table service for SchoolSync"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "uvicorn[standard]>=0.30,<1",
+    "pydantic>=2.7,<3",
+    "pydantic-settings>=2.3,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8,<9",
+    "httpx>=0.27,<1",     # the public tests call the service with httpx
+    "httpx2>=2.18,<3",    # FastAPI's TestClient (Starlette 1.x) prefers httpx2
+    "ruff>=0.6,<1",
+]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests/unit", "tests/api"]
+addopts = "-ra --import-mode=importlib"
+markers = [
+    "slow: long-running tests, such as building 250,000 rows",
+]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+# Starter files we must not change are linted by their authors, not us.
+extend-exclude = ["seed", "tests/public"]
+
+[tool.ruff.lint]
+# E/W/F: errors and pyflakes; I: import order; B: bug-prone patterns; UP: modern syntax;
+# SIM: simplifications; S: security (S608 flags SQL built from strings).
+select = ["E", "W", "F", "I", "B", "UP", "SIM", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]  # pytest uses plain assert

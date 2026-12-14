@@ -9,7 +9,7 @@ BIN    := $(VENV)/bin
 HOST   ?= 127.0.0.1
 PORT   ?= 8000
 
-.PHONY: setup migrate seed run test lint format
+.PHONY: setup migrate seed seed-term2 reset-db run test lint format
 
 setup:    ## create the virtual environment and install the service with its dev tools
 	@$(PYTHON) -c 'import sys; sys.exit(sys.version_info < (3, 11))' \
@@ -19,15 +19,22 @@ setup:    ## create the virtual environment and install the service with its dev
 	$(BIN)/python -m pip install --quiet -e ".[dev]"
 
 migrate:  ## create every table the service needs, on an empty database
-	@echo "TODO: make migrate (commit 2)" && exit 1
+	$(BIN)/alembic upgrade head
 
-seed:     ## load the raw rows with the unchanged seed/load_seed.py
-	@echo "TODO: make seed (commit 2)" && exit 1
+seed:     ## load the term 1 raw rows with the unchanged seed/load_seed.py
+	$(BIN)/python -m app.tools.seed --term 1
+
+seed-term2: ## load the rows that arrive in term 2
+	$(BIN)/python -m app.tools.seed --term 2
+
+reset-db: ## local only: drop our tables and raw_records (asks first), then migrate again
+	$(BIN)/python -m app.tools.reset_db
+	$(BIN)/alembic upgrade head
 
 run:      ## start the API on http://localhost:8000
 	$(BIN)/uvicorn app.main:create_app --factory --host $(HOST) --port $(PORT)
 
-test:     ## unit and API tests (database and public tests join in later commits)
+test:     ## unit, database (TEST_DATABASE_URL) and API tests; public tests join in commit 7
 	$(BIN)/pytest
 
 lint:     ## check style, import order and security rules

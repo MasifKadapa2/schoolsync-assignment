@@ -13,6 +13,10 @@ dependencies = [
     "uvicorn[standard]>=0.30,<1",
     "pydantic>=2.7,<3",
     "pydantic-settings>=2.3,<3",
+    "psycopg[binary]>=3.2,<4",
+    "psycopg-pool>=3.2,<4",
+    "alembic>=1.13,<2",
+    "sqlalchemy>=2.0,<3",   # only as Alembic's engine; migrations are plain SQL
 ]
 
 [project.optional-dependencies]
@@ -27,8 +31,9 @@ dev = [
 include = ["app*"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests/unit", "tests/api"]
+testpaths = ["tests/unit", "tests/db", "tests/api"]
 addopts = "-ra --import-mode=importlib"
+pythonpath = ["."]  # lets tests import shared helpers as tests.db.support
 markers = [
     "slow: long-running tests, such as building 250,000 rows",
 ]

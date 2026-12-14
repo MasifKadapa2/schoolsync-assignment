@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     )
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     build_workers: int = Field(default=2, ge=1, le=16, description="Background threads that run builds")
+    statement_timeout_seconds: int = Field(
+        default=30, ge=1, description="Longest a single SQL statement may run for an API request"
+    )
 
 
 @lru_cache

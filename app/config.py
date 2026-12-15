@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     statement_timeout_seconds: int = Field(
         default=30, ge=1, description="Longest a single SQL statement may run for an API request"
     )
+    max_body_bytes: int = Field(default=1024 * 1024, ge=1024, description="Largest request body accepted")
+    db_pool_size: int = Field(default=10, ge=1, le=100, description="Database connections for API requests")
 
 
 @lru_cache

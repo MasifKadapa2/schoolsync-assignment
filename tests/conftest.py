@@ -1,0 +1,86 @@
+"""Fixtures shared by the database and API tests.
+
+The given public tests live under this folder too, and may run in an environment that has only
+their own requirements. So nothing heavy is imported at module level: each fixture imports what
+it needs, and none of them is used unless a test asks for it.
+
+Database fixtures use TEST_DATABASE_URL (from the environment or .env), never DATABASE_URL, and
+refuse to run unless the database's name contains "test", because the first thing they do is wipe it.
+"""
+
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+TENANTS_FILE = ROOT / "seed" / "tenants.json"
+
+
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    import psycopg
+
+    from tests.support import DbTestSettings
+
+    url = DbTestSettings().test_database_url
+    if not url:
+        pytest.fail("Set TEST_DATABASE_URL (see .env.example) to run the database tests.")
+    with psycopg.connect(url) as conn:
+        name = conn.info.dbname
+    if "test" not in name:
+        pytest.fail(f"Refusing to wipe database {name!r}: a test database's name must contain 'test'.")
+    return url
+
+
+@pytest.fixture(scope="session")
+def migrated_db(database_url: str) -> str:
+    """An empty test database with every migration applied. Returns its URL."""
+    import psycopg
+    from alembic import command
+
+    from tests.support import alembic_config
+
+    with psycopg.connect(database_url, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA IF EXISTS clean CASCADE")
+        conn.execute("DROP SCHEMA IF EXISTS ss CASCADE")
+        conn.execute("DROP SCHEMA public CASCADE")
+        conn.execute("CREATE SCHEMA public")
+    command.upgrade(alembic_config(database_url), "head")
+    return database_url
+
+
+@pytest.fixture(scope="session")
+def seeded_db(migrated_db: str) -> str:
+    """The migrated test database with the term 1 seed loaded (a few seconds, once per run)."""
+    from tests.support import load_seed
+
+    load_seed(migrated_db, term=1)
+    return migrated_db
+
+
+@pytest.fixture
+def conn(migrated_db: str):
+    """An autocommit connection to the test database, returning rows as dicts."""
+    import psycopg
+    from psycopg.rows import dict_row
+
+    with psycopg.connect(migrated_db, autocommit=True, row_factory=dict_row) as connection:
+        yield connection
+
+
+@pytest.fixture(scope="session")
+def app(migrated_db: str):
+    """The service, configured for the test database."""
+    from app.config import Settings
+    from app.main import create_app
+
+    return create_app(Settings(_env_file=None, database_url=migrated_db, tenants_file=TENANTS_FILE))
+
+
+@pytest.fixture(scope="session")
+def client(app):
+    """An HTTP client for the service, in memory: start-up and shutdown run as on a real server."""
+    from fastapi.testclient import TestClient
+
+    with TestClient(app) as test_client:
+        yield test_client

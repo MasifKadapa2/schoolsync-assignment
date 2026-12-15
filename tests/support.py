@@ -8,7 +8,7 @@ import psycopg
 from alembic.config import Config
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 
 class DbTestSettings(BaseSettings):

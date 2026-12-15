@@ -33,7 +33,7 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests/unit", "tests/db", "tests/api"]
 addopts = "-ra --import-mode=importlib"
-pythonpath = ["."]  # lets tests import shared helpers as tests.db.support
+pythonpath = ["."]  # lets tests import shared helpers as tests.support
 markers = [
     "slow: long-running tests, such as building 250,000 rows",
 ]

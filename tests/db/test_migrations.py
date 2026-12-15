@@ -4,7 +4,7 @@ import psycopg
 import pytest
 from alembic import command
 
-from tests.db.support import alembic_config
+from tests.support import alembic_config
 
 OUR_TABLES = {
     "datasets",

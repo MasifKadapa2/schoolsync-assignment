@@ -4,21 +4,47 @@ Run with `uvicorn app.main:create_app --factory`. A factory, rather than a modul
 means importing this module never reads settings, so tests can build an app with their own.
 """
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from app import __version__
 from app.api import health
+from app.api.deps import ApiKeys
+from app.api.router import tenant_router
 from app.config import Settings, get_settings
+from app.db.pool import create_pool
+from app.errors import install_error_handlers
+from app.logging import configure_logging
+from app.middleware import RequestContextMiddleware
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    configure_logging(settings.log_level)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Fail fast at start-up if the database is unreachable, rather than on the first request.
+        app.state.pool.open(wait=True, timeout=10)
+        try:
+            yield
+        finally:
+            app.state.pool.close()
 
     app = FastAPI(
         title="SchoolSync",
         version=__version__,
         summary="Checks AI-suggested table designs, versions them, and builds clean tables.",
+        lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.api_keys = ApiKeys.from_file(settings.tenants_file)
+    app.state.pool = create_pool(settings, max_size=settings.db_pool_size)
+
+    install_error_handlers(app)
+    app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)
     app.include_router(health.router)
+    app.include_router(tenant_router)
     return app

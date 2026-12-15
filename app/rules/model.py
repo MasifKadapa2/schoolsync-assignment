@@ -22,6 +22,9 @@ DateFormat = Literal["DD/MM/YYYY", "MM/DD/YYYY", "DD-MM-YYYY", "MM-DD-YYYY", "YY
 MEANINGS: tuple[str, ...] = get_args(Meaning)
 COLUMN_TYPES: tuple[str, ...] = get_args(ColumnType)
 DATE_FORMATS: tuple[str, ...] = get_args(DateFormat)
+# Formats where swapping day and month can give another real date, so the data may not say
+# which order is right. YYYY-MM-DD and DD-Mon-YYYY cannot be read the other way round.
+AMBIGUOUS_DATE_FORMATS: tuple[str, ...] = ("DD/MM/YYYY", "MM/DD/YYYY", "DD-MM-YYYY", "MM-DD-YYYY")
 
 # Fields a person may change when approving; source_name identifies the column and never changes.
 OVERRIDABLE_FIELDS = ("meaning", "type", "format", "can_be_empty", "part_of_id", "empty_values")

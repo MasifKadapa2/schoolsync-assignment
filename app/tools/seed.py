@@ -19,9 +19,7 @@ LOADER = Path(__file__).resolve().parents[2] / "seed" / "load_seed.py"
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--term", type=int, choices=(1, 2), default=1)
     args = parser.parse_args()
 

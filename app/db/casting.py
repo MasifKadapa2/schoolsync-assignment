@@ -43,9 +43,7 @@ SWAPPED_FORMATS: dict[str, str] = {
 }
 
 
-def cast_expression(
-    value: sql.Composable, column_type: str, date_format: str | None = None
-) -> sql.Composable:
+def cast_expression(value: sql.Composable, column_type: str, date_format: str | None = None) -> sql.Composable:
     """SQL that converts `value` (an already trimmed text expression) to `column_type`.
 
     The result is NULL when the value does not convert. Text needs no conversion.

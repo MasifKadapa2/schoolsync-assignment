@@ -70,7 +70,5 @@ def test_downgrade_keeps_raw_records_and_upgrade_restores_the_rest(conn, migrate
 
 def test_the_seed_loads_into_the_test_database(seeded_db):
     with psycopg.connect(seeded_db) as conn:
-        row = conn.execute(
-            "SELECT count(*) FROM raw_records WHERE tenant_id IN ('green_valley', 'sunrise')"
-        ).fetchone()
+        row = conn.execute("SELECT count(*) FROM raw_records WHERE tenant_id IN ('green_valley', 'sunrise')").fetchone()
     assert row[0] == 371_415

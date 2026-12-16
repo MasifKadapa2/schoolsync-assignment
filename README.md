@@ -14,7 +14,7 @@ what we would change in the API is in [docs/openapi-notes.md](docs/openapi-notes
 You need **Python 3.11+** and **PostgreSQL 16**. Nothing else: no Docker, no queue, no cache.
 
 **1. Create two databases** (once). The service's role must own them, because migrations create
-schemas. The test database is wiped by the tests, and its name must contain `test`.
+schemas. The tests wipe the test database, so it must be a separate one.
 
 ```bash
 psql -U postgres -c "CREATE ROLE schoolsync LOGIN PASSWORD 'schoolsync'"
@@ -197,7 +197,7 @@ Things worth knowing before you change code:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DATABASE_URL` | (required) | The service's database |
-| `TEST_DATABASE_URL` | (for tests) | A disposable database; its name must contain `test` |
+| `TEST_DATABASE_URL` | (for tests) | A separate, disposable database: the tests wipe it |
 | `TENANTS_FILE` | `seed/tenants.json` | JSON object mapping API keys to school groups |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `BUILD_WORKERS` | `2` | Build threads (1 to 16) |
@@ -213,8 +213,8 @@ Things worth knowing before you change code:
   able to create schemas; make it the database's owner (step 1).
 - **`psql` or the server is the wrong version**: `psql --version` and `SELECT version();` should both say 16.
   On macOS, an old Homebrew `psql` can come first on `PATH`.
-- **"Refusing to wipe database"**: `TEST_DATABASE_URL` must name a separate database whose name
-  contains `test`.
+- **"Refusing to wipe the service's database"**: `TEST_DATABASE_URL` points at the same database as
+  `DATABASE_URL`; give the tests a separate one.
 - **Port 8000 is in use**: `make run PORT=8001`. The public test runner picks its own port (8765,
   or `PUBLIC_TESTS_PORT`).
 - **Term 1 public tests are skipped**: term 2 is loaded; `make reset-db seed` goes back to term 1.

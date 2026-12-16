@@ -12,10 +12,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class DbTestSettings(BaseSettings):
-    """Reads TEST_DATABASE_URL the same way the service reads its settings: environment, then .env."""
+    """Reads TEST_DATABASE_URL (and DATABASE_URL, to keep them apart) the way the service reads its
+    settings: environment, then .env."""
 
     model_config = SettingsConfigDict(env_file=ROOT / ".env", extra="ignore")
     test_database_url: str | None = None
+    database_url: str | None = None
 
 
 def alembic_config(url: str) -> Config:

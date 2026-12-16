@@ -4,8 +4,8 @@ The given public tests live under this folder too, and may run in an environment
 their own requirements. So nothing heavy is imported at module level: each fixture imports what
 it needs, and none of them is used unless a test asks for it.
 
-Database fixtures use TEST_DATABASE_URL (from the environment or .env), never DATABASE_URL, and
-refuse to run unless the database's name contains "test", because the first thing they do is wipe it.
+Database fixtures use TEST_DATABASE_URL (from the environment or .env), never DATABASE_URL. The
+first thing they do is wipe it, so they refuse to run if it is the same database as DATABASE_URL.
 """
 
 from pathlib import Path
@@ -23,18 +23,30 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(scope="session")
 def database_url() -> str:
-    import psycopg
 
     from tests.support import DbTestSettings
 
-    url = DbTestSettings().test_database_url
+    settings = DbTestSettings()
+    url = settings.test_database_url
     if not url:
         pytest.fail("Set TEST_DATABASE_URL (see .env.example) to run the database tests.")
-    with psycopg.connect(url) as conn:
-        name = conn.info.dbname
-    if "test" not in name:
-        pytest.fail(f"Refusing to wipe database {name!r}: a test database's name must contain 'test'.")
+    if settings.database_url and _same_database(url, settings.database_url):
+        pytest.fail("Refusing to wipe the service's database: TEST_DATABASE_URL must be a separate database.")
     return url
+
+
+def _same_database(first: str, second: str) -> bool:
+    """Both URLs reach the same database: same server port and database name, as the server reports."""
+    import psycopg
+
+    def identity(url: str) -> tuple:
+        with psycopg.connect(url) as conn:
+            return conn.execute("SELECT current_database(), current_setting('port')").fetchone()
+
+    try:
+        return identity(first) == identity(second)
+    except psycopg.OperationalError:
+        return False  # the service's database is unreachable, so it cannot be the one being wiped
 
 
 @pytest.fixture(scope="session")

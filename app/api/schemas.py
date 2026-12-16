@@ -96,7 +96,7 @@ class BuildIn(_Request):
 
 
 class JoinSideIn(_Request):
-    dataset: str = Field(min_length=1, max_length=200)
+    dataset: SafeStr = Field(min_length=1, max_length=200)
     column: Meaning
     version: int | None = Field(None, ge=1)
 

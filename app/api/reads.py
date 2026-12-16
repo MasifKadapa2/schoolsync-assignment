@@ -4,7 +4,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import RepoDep
+from app.api.deps import DatasetDep, RepoDep
 from app.api.schemas import RejectedPageOut, RowsPageOut
 from app.services import reads
 
@@ -18,13 +18,13 @@ CursorParam = Annotated[str | None, Query(max_length=200, description="next_curs
 
 @router.get("/datasets/{dataset}/rows", response_model=RowsPageOut)
 def read_rows(
-    dataset: str, repo: RepoDep, version: OptionalVersion = None, limit: Limit = 100, cursor: CursorParam = None
+    dataset: DatasetDep, repo: RepoDep, version: OptionalVersion = None, limit: Limit = 100, cursor: CursorParam = None
 ) -> dict:
     return reads.read_rows(repo, dataset, version, limit, cursor)
 
 
 @router.get("/datasets/{dataset}/rejected", response_model=RejectedPageOut)
 def read_rejected(
-    dataset: str, version: Version, repo: RepoDep, limit: Limit = 100, cursor: CursorParam = None
+    dataset: DatasetDep, version: Version, repo: RepoDep, limit: Limit = 100, cursor: CursorParam = None
 ) -> dict:
     return reads.read_rejected(repo, dataset, version, limit, cursor)

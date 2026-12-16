@@ -7,6 +7,7 @@ to every query, so a route cannot ask for another group's rows either.
 
 import hmac
 import json
+import re
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
@@ -14,6 +15,7 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from psycopg import Connection
 
+from app.api.schemas import DATASET_PATTERN
 from app.db.repo import TenantRepo
 from app.errors import Problem, not_found
 from app.logging import tenant_var
@@ -67,6 +69,18 @@ async def current_tenant(request: Request, tenant: str, x_api_key: Annotated[str
     return tenant
 
 
+_DATASET = re.compile(DATASET_PATTERN)
+
+
+def dataset_name(dataset: str) -> str:
+    """A dataset name from a path. Datasets are named by the same rule as in POST /suggestions, so a
+    name that breaks it cannot have versions or builds: 404, before it reaches any query. This also
+    keeps out characters PostgreSQL cannot store at all (NUL), which would otherwise be a 500."""
+    if not _DATASET.fullmatch(dataset):
+        raise not_found("No such dataset for this school group.")
+    return dataset
+
+
 def get_conn(request: Request) -> Iterator[Connection]:
     """A pooled connection for this request: committed if the route succeeds, rolled back if not."""
     with request.app.state.pool.connection() as conn:
@@ -74,6 +88,7 @@ def get_conn(request: Request) -> Iterator[Connection]:
 
 
 TenantDep = Annotated[str, Depends(current_tenant)]
+DatasetDep = Annotated[str, Depends(dataset_name)]
 # scope="function": the connection is committed and returned when the route function ends, before
 # the response is sent. With the default ("request") the commit would run after the client already
 # has its 201, so a fast client's next request could miss what it was just told was saved, and a

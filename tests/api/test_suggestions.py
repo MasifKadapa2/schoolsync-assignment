@@ -198,3 +198,13 @@ def test_another_groups_suggestion_is_404(client, add_raw_rows):
     result = suggest(client, SR, dataset, [CODE])
     response = client.get(f"/v1/tenants/{GV}/suggestions/{result['suggestion_id']}", headers=headers(GV))
     assert response.status_code == 404
+
+
+def test_a_suggestion_is_committed_before_its_response_is_sent():
+    """The request's transaction ends with the route function, not after the response (FastAPI's
+    default for yield dependencies). Otherwise approving straight after a 201 can get a 404."""
+    from typing import get_args
+
+    from app.api.deps import ConnDep
+
+    assert get_args(ConnDep)[1].scope == "function"

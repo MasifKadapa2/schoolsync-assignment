@@ -74,7 +74,11 @@ def get_conn(request: Request) -> Iterator[Connection]:
 
 
 TenantDep = Annotated[str, Depends(current_tenant)]
-ConnDep = Annotated[Connection, Depends(get_conn)]
+# scope="function": the connection is committed and returned when the route function ends, before
+# the response is sent. With the default ("request") the commit would run after the client already
+# has its 201, so a fast client's next request could miss what it was just told was saved, and a
+# failed commit could follow a success response.
+ConnDep = Annotated[Connection, Depends(get_conn, scope="function")]
 
 
 def tenant_repo(tenant: TenantDep, conn: ConnDep) -> TenantRepo:

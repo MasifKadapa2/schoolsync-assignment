@@ -4,6 +4,8 @@ The route table below is checked against the app itself, so a new route cannot b
 an isolation case here.
 """
 
+from pathlib import Path
+
 import pytest
 
 from tests.api.conftest import GV, SR, headers
@@ -11,6 +13,7 @@ from tests.api.test_builds import build
 from tests.api.test_suggestions import suggest
 from tests.support import save_version
 
+ROOT = Path(__file__).resolve().parents[2]
 CODE = {"source_name": "Code", "meaning": "student_id", "type": "text", "can_be_empty": False, "part_of_id": True}
 
 # (method, path under /v1/tenants/{tenant}, body). {d}, {v}, {sid} and {job} are Sunrise's real data.
@@ -26,6 +29,8 @@ ROUTES = [
     ("GET", "/datasets/{d}/rejected?version={v}", None),
     ("POST", "/joins/check", {"left": {"dataset": "{d}", "column": "student_id"},
                               "right": {"dataset": "{d}", "column": "student_id"}}),
+    ("POST", "/datasets/{d}/versions/{v}/activate", None),
+    ("POST", "/datasets/{d}/versions/{v}/rollback", None),
 ]  # fmt: skip
 
 
@@ -67,6 +72,15 @@ def call(client, method: str, tenant: str, path: str, body, key_of: str | None):
     url = f"/v1/tenants/{tenant}{path}"
     request_headers = headers(key_of) if key_of else {}
     return client.request(method, url, json=body, headers=request_headers)
+
+
+def test_the_service_serves_exactly_the_contracts_routes(app):
+    import yaml
+
+    contract = yaml.safe_load((ROOT / "openapi.yaml").read_text())["paths"]
+    expected = {(m.upper(), p) for p, ops in contract.items() for m in ops if m in ("get", "post", "put", "delete")}
+    served = {(m.upper(), p) for p, ops in app.openapi()["paths"].items() for m in ops}
+    assert served - {("GET", "/health")} == expected  # /health is ours, for load balancers
 
 
 def test_every_tenant_route_has_an_isolation_case(app):

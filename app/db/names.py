@@ -41,3 +41,13 @@ def build_table(name: str) -> sql.Composed:
     if not _BUILD_TABLE.fullmatch(name):
         raise ValueError(f"refusing unexpected build table {name!r}")
     return sql.SQL("clean.{}").format(sql.Identifier(name))
+
+
+def active_view(dataset_id: int) -> sql.Composed:
+    """The stable view of a dataset's active version: clean.ds_<datasets.id>_active.
+
+    Named from the dataset's numeric ID, so no client string is ever part of it.
+    """
+    if not isinstance(dataset_id, int) or isinstance(dataset_id, bool) or dataset_id < 1:
+        raise ValueError(f"refusing unexpected dataset id {dataset_id!r}")
+    return sql.SQL("clean.{}").format(sql.Identifier(f"ds_{dataset_id}_active"))

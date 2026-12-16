@@ -16,6 +16,11 @@ ROOT = Path(__file__).resolve().parents[1]
 TENANTS_FILE = ROOT / "seed" / "tenants.json"
 
 
+def pytest_collection_modifyitems(config, items):
+    """Run tests marked wipes_database last: they drop the tables that session fixtures filled."""
+    items.sort(key=lambda item: item.get_closest_marker("wipes_database") is not None)  # stable sort
+
+
 @pytest.fixture(scope="session")
 def database_url() -> str:
     import psycopg

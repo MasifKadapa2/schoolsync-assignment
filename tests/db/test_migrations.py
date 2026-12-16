@@ -52,6 +52,7 @@ def test_saved_versions_cannot_be_changed(conn):
         conn.execute("DELETE FROM dataset_versions WHERE tenant_id = %s", (tenant,))
 
 
+@pytest.mark.wipes_database
 def test_downgrade_keeps_raw_records_and_upgrade_restores_the_rest(conn, migrated_db):
     raw_id = conn.execute(
         "INSERT INTO raw_records (tenant_id, dataset, source_file, source_row, row_data)"

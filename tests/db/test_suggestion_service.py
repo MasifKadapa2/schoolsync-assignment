@@ -88,16 +88,27 @@ def test_a_failed_request_saves_nothing(conn, add_raw_rows, monkeypatch):
 GV2, SR2 = TERM2_PREFIX + "green_valley", TERM2_PREFIX + "sunrise"
 
 
+def saved_change_type(conn, tenant: str, dataset: str, version: int) -> str:
+    """The change type stored with a version. Asked rather than taken from the response, because
+    another test may have saved the same term 2 design first (then the response's is null)."""
+    return conn.execute(
+        "SELECT change_type FROM dataset_versions WHERE tenant_id = %s AND dataset = %s AND version = %s",
+        (tenant, dataset, version),
+    ).fetchone()["change_type"]
+
+
 def test_term_2_green_valley_marks_widen_to_decimal(term2_versions, conn):
     v1 = term2_versions[("green_valley", "exam_marks")]
     result = suggest(conn, GV2, "exam_marks", seed_suggestion(2, "green_valley", "exam_marks"))
-    assert (result["decision"], result["change_type"], result["version"]) == ("approved", "type_widened", v1 + 1)
+    assert (result["decision"], result["version"]) == ("approved", v1 + 1)
+    assert saved_change_type(conn, GV2, "exam_marks", result["version"]) == "type_widened"
 
 
 def test_term_2_green_valley_students_add_house(term2_versions, conn):
     v1 = term2_versions[("green_valley", "students")]
     result = suggest(conn, GV2, "students", seed_suggestion(2, "green_valley", "students"))
-    assert (result["decision"], result["change_type"], result["version"]) == ("approved", "column_added", v1 + 1)
+    assert (result["decision"], result["version"]) == ("approved", v1 + 1)
+    assert saved_change_type(conn, GV2, "students", result["version"]) == "column_added"
 
 
 def test_term_2_sunrise_students_drops_a_column_that_could_not_be_empty(term2_versions, conn):

@@ -25,6 +25,16 @@ def enqueue(conn: Connection, tenant: str, dataset: str, version: int) -> UUID:
     return job_id
 
 
+def start_now(conn: Connection, tenant: str, dataset: str, version: int) -> dict[str, Any]:
+    """A job that is running from the start: the caller builds it in its own thread."""
+    return conn.execute(
+        "INSERT INTO build_jobs (id, tenant_id, dataset, version, status, started_at, heartbeat_at, attempts)"
+        " VALUES (%s, %s, %s, %s, 'running', now(), now(), 1)"
+        " RETURNING id, tenant_id, dataset, version, attempts",
+        (uuid4(), tenant, dataset, version),
+    ).fetchone()
+
+
 def claim(conn: Connection) -> dict[str, Any] | None:
     """Take the oldest queued job, or None. Marks it running and counts the attempt."""
     return conn.execute(

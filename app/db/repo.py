@@ -155,3 +155,27 @@ class TenantRepo:
             {"t": self.tenant, "d": dataset},
         ).fetchone()
         return bool(row["found"])
+
+    # --- activation (bonus) -----------------------------------------------------------------
+
+    def dataset_state(self, dataset: str, lock: bool = False) -> dict[str, Any] | None:
+        """The dataset's row (id, active_version). lock=True holds it until the transaction ends."""
+        query = "SELECT id, active_version FROM datasets WHERE tenant_id = %s AND dataset = %s"
+        return self.conn.execute(query + (" FOR UPDATE" if lock else ""), (self.tenant, dataset)).fetchone()
+
+    def set_active(self, dataset: str, version: int, action: str) -> None:
+        self.conn.execute(
+            "UPDATE datasets SET active_version = %s WHERE tenant_id = %s AND dataset = %s",
+            (version, self.tenant, dataset),
+        )
+        self.conn.execute(
+            "INSERT INTO activations (tenant_id, dataset, version, action) VALUES (%s, %s, %s, %s)",
+            (self.tenant, dataset, version, action),
+        )
+
+    def activation_log(self, dataset: str) -> list[tuple[int, str]]:
+        rows = self.conn.execute(
+            "SELECT version, action FROM activations WHERE tenant_id = %s AND dataset = %s ORDER BY id",
+            (self.tenant, dataset),
+        ).fetchall()
+        return [(r["version"], r["action"]) for r in rows]

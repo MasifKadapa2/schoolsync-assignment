@@ -31,10 +31,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Any
 
+import psycopg
 from psycopg import Connection, Cursor, sql
 from psycopg.pq import TransactionStatus
 from psycopg.rows import tuple_row
 
+from app.db.activation import point_view
 from app.db.casting import cast_expression, sql_type
 from app.db.names import build_table, clean_column, generated
 from app.rules.model import Design
@@ -273,7 +275,7 @@ def build_version(
 
     cur.execute(sql.SQL("ANALYZE {}").format(rows_table))
     result = BuildResult(rows_name, rejected_name, received, loaded, rejected, retired=())
-    result = _swap(cur, tenant, dataset, version, job_id, result)
+    result = _swap(cur, tenant, dataset, version, design, job_id, result)
     log.info(
         "build written",
         extra={
@@ -291,9 +293,23 @@ def build_version(
 
 
 def _swap(
-    cur: Cursor[tuple[Any, ...]], tenant: str, dataset: str, version: int, job_id: uuid.UUID, build: BuildResult
+    cur: Cursor[tuple[Any, ...]],
+    tenant: str,
+    dataset: str,
+    version: int,
+    design: Design,
+    job_id: uuid.UUID,
+    build: BuildResult,
 ) -> BuildResult:
-    """Point the version at the new tables and retire the old ones; visible to readers at commit."""
+    """Point the version at the new tables and retire the old ones; visible to readers at commit.
+
+    The dataset's row is locked first, as activation does before it switches: so a rebuild of the
+    active version and an activation take turns, and the stable view always reads the version's
+    current tables, never retired ones.
+    """
+    dataset_id, active_version = cur.execute(
+        "SELECT id, active_version FROM datasets WHERE tenant_id = %s AND dataset = %s FOR UPDATE", (tenant, dataset)
+    ).fetchone()
     old = cur.execute(
         "SELECT rows_table, rejected_table FROM builds WHERE tenant_id = %s AND dataset = %s AND version = %s"
         " FOR UPDATE",
@@ -318,6 +334,8 @@ def _swap(
             build.rows_rejected,
         ),
     )
+    if active_version == version:
+        point_view(cur, dataset_id, build.rows_table, design)
     if old is None:
         return build
     cur.executemany("INSERT INTO retired_tables (table_name) VALUES (%s)", [(name,) for name in old])
@@ -329,19 +347,29 @@ def drop_retired(conn: Connection, grace_seconds: int) -> list[str]:
 
     The grace period lets a reader that looked up the old pointer just before a swap finish its
     query. One table per transaction, claimed with SKIP LOCKED, so several janitors never collide.
+    A table still in use (by a builds row or a view) is left alone and logged, never forced.
     """
     dropped: list[str] = []
+    kept: list[str] = []
     cur = conn.cursor(row_factory=tuple_row)
     while True:
         with conn.transaction():
             row = cur.execute(
-                "SELECT table_name FROM retired_tables WHERE retired_at < now() - make_interval(secs => %s)"
+                "SELECT table_name FROM retired_tables r"
+                " WHERE retired_at < now() - make_interval(secs => %s) AND table_name <> ALL(%s)"
+                " AND NOT EXISTS (SELECT 1 FROM builds b WHERE r.table_name IN (b.rows_table, b.rejected_table))"
                 " ORDER BY retired_at FOR UPDATE SKIP LOCKED LIMIT 1",
-                (grace_seconds,),
+                (grace_seconds, kept),
             ).fetchone()
             if row is None:
                 return dropped
             name = row[0]
-            cur.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(build_table(name)))
+            try:
+                with conn.transaction():  # a savepoint: a refused drop leaves the claim intact
+                    cur.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(build_table(name)))
+            except psycopg.errors.DependentObjectsStillExist:
+                log.warning("retired table still in use; not dropped", extra={"table": name})
+                kept.append(name)
+                continue
             cur.execute("DELETE FROM retired_tables WHERE table_name = %s", (name,))
         dropped.append(name)

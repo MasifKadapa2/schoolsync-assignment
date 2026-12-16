@@ -68,6 +68,17 @@ class BuildWorkers:
         """A job was just queued: idle workers look now instead of at their next poll."""
         self._wake.set()
 
+    def build_now(self, tenant: str, dataset: str, version: int) -> dict[str, Any]:
+        """Build a version in the calling thread (activation needs it before it can switch).
+
+        The job is recorded like any other, already running, so it shows on GET /jobs/{id} and the
+        housekeeping thread keeps its heartbeat fresh. Returns the finished job.
+        """
+        with self._connect(self.settings.statement_timeout_seconds, autocommit=True) as status_conn:
+            job = queue.start_now(status_conn, tenant, dataset, version)
+            self._run(status_conn, job)
+            return queue.get(status_conn, tenant, job["id"])
+
     def _spawn(self, name: str, target: Callable[[], None]) -> None:
         # Daemon threads never keep the process alive. A build cut short by exit simply rolls
         # back, and its job is requeued once its heartbeat is stale.
@@ -97,8 +108,8 @@ class BuildWorkers:
                             self._wake.clear()
                             continue
                         self._run(status_conn, job)
-            except psycopg.OperationalError:
-                log.exception("build worker lost the database; reconnecting")
+            except Exception:  # a lost database, or anything unexpected: never let the thread die
+                log.exception("build worker error; reconnecting")
                 self._stop.wait(RECONNECT_SECONDS)
 
     def _run(self, status_conn: psycopg.Connection, job: dict[str, Any]) -> None:
@@ -151,8 +162,8 @@ class BuildWorkers:
                     while not self._stop.is_set():
                         self._housekeeping_pass(conn)
                         self._stop.wait(self.settings.housekeeping_seconds)
-            except psycopg.OperationalError:
-                log.exception("build housekeeping lost the database; reconnecting")
+            except Exception:  # a lost database, or anything unexpected: never let the thread die
+                log.exception("build housekeeping error; reconnecting")
                 self._stop.wait(RECONNECT_SECONDS)
 
     def _housekeeping_pass(self, conn: psycopg.Connection) -> None:

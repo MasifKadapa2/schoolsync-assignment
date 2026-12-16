@@ -184,12 +184,15 @@ def save_version(conn, tenant: str, dataset: str, columns: list[dict]) -> int:
 
 
 def new_job(conn, tenant: str, dataset: str, version: int):
-    """A queued build_jobs row (the builder records which job built each table)."""
+    """A build_jobs row for tests that call the builder directly (it records which job built each
+    table). Marked running with a far-future heartbeat, so the service's own workers, running in
+    the same test session, neither claim it nor requeue it."""
     import uuid
 
     job_id = uuid.uuid4()
     conn.execute(
-        "INSERT INTO build_jobs (id, tenant_id, dataset, version) VALUES (%s, %s, %s, %s)",
+        "INSERT INTO build_jobs (id, tenant_id, dataset, version, status, started_at, heartbeat_at)"
+        " VALUES (%s, %s, %s, %s, 'running', now(), 'infinity')",
         (job_id, tenant, dataset, version),
     )
     return job_id

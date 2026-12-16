@@ -322,3 +322,26 @@ def _swap(
         return build
     cur.executemany("INSERT INTO retired_tables (table_name) VALUES (%s)", [(name,) for name in old])
     return replace(build, retired=tuple(old))
+
+
+def drop_retired(conn: Connection, grace_seconds: int) -> list[str]:
+    """Drop clean tables retired more than grace_seconds ago (the janitor). Returns their names.
+
+    The grace period lets a reader that looked up the old pointer just before a swap finish its
+    query. One table per transaction, claimed with SKIP LOCKED, so several janitors never collide.
+    """
+    dropped: list[str] = []
+    cur = conn.cursor(row_factory=tuple_row)
+    while True:
+        with conn.transaction():
+            row = cur.execute(
+                "SELECT table_name FROM retired_tables WHERE retired_at < now() - make_interval(secs => %s)"
+                " ORDER BY retired_at FOR UPDATE SKIP LOCKED LIMIT 1",
+                (grace_seconds,),
+            ).fetchone()
+            if row is None:
+                return dropped
+            name = row[0]
+            cur.execute(sql.SQL("DROP TABLE IF EXISTS {}").format(build_table(name)))
+            cur.execute("DELETE FROM retired_tables WHERE table_name = %s", (name,))
+        dropped.append(name)

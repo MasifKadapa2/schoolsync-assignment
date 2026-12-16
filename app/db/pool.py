@@ -2,7 +2,7 @@
 
 Each request borrows a connection and gives it back. Every connection in this pool gets a
 statement timeout, so one runaway query cannot hold the database; build workers use their own
-connections with a longer limit (commit 12).
+connections with a longer limit (app/worker.py).
 """
 
 from psycopg.rows import dict_row

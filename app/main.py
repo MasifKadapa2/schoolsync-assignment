@@ -4,6 +4,7 @@ Run with `uvicorn app.main:create_app --factory`. A factory, rather than a modul
 means importing this module never reads settings, so tests can build an app with their own.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,6 +19,7 @@ from app.db.pool import create_pool
 from app.errors import install_error_handlers
 from app.logging import configure_logging
 from app.middleware import RequestContextMiddleware
+from app.worker import BuildWorkers
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -28,9 +30,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Fail fast at start-up if the database is unreachable, rather than on the first request.
         app.state.pool.open(wait=True, timeout=10)
+        app.state.workers.start()
         try:
             yield
         finally:
+            # Let running builds finish (or time out) without blocking the event loop.
+            await asyncio.to_thread(app.state.workers.stop)
             app.state.pool.close()
 
     app = FastAPI(
@@ -42,6 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.api_keys = ApiKeys.from_file(settings.tenants_file)
     app.state.pool = create_pool(settings, max_size=settings.db_pool_size)
+    app.state.workers = BuildWorkers(settings)
 
     install_error_handlers(app)
     app.add_middleware(RequestContextMiddleware, max_body_bytes=settings.max_body_bytes)

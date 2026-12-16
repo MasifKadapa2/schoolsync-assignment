@@ -138,3 +138,58 @@ def _approve_term_1(conn, prefix: str, tenant: str, dataset: str) -> int:
     if result["decision"] != "approved":
         raise RuntimeError(f"term 1 {tenant}/{dataset} was not approved: {result['decision']}")
     return result["version"]
+
+
+def save_version(conn, tenant: str, dataset: str, columns: list[dict]) -> int:
+    """Save the next version of a dataset straight to the database, whatever its checks would say.
+
+    For tests that need a version with bad data (the API would answer needs_review). `conn` is
+    an autocommit connection returning dicts.
+    """
+    import uuid
+
+    from psycopg.types.json import Jsonb
+
+    from app.rules.model import Design
+
+    design = Design.from_dicts(columns).normalised()
+    suggestion_id = uuid.uuid4()
+    with conn.transaction():
+        conn.execute(
+            "INSERT INTO datasets (tenant_id, dataset) VALUES (%s, %s) ON CONFLICT DO NOTHING", (tenant, dataset)
+        )
+        latest = conn.execute(
+            "SELECT coalesce(max(version), 0) AS v FROM dataset_versions WHERE tenant_id = %s AND dataset = %s",
+            (tenant, dataset),
+        ).fetchone()["v"]
+        conn.execute(
+            "INSERT INTO suggestions (id, tenant_id, dataset, submitted, design, decision, result, version)"
+            " VALUES (%s, %s, %s, '{}', %s, 'approved', '{}', %s)",
+            (suggestion_id, tenant, dataset, Jsonb(design.to_dicts()), latest + 1),
+        )
+        conn.execute(
+            "INSERT INTO dataset_versions (tenant_id, dataset, version, columns, design_hash, change_type,"
+            " suggestion_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (
+                tenant,
+                dataset,
+                latest + 1,
+                Jsonb(design.to_dicts()),
+                design.design_hash(),
+                "first_version" if latest == 0 else "other",
+                suggestion_id,
+            ),
+        )
+    return latest + 1
+
+
+def new_job(conn, tenant: str, dataset: str, version: int):
+    """A queued build_jobs row (the builder records which job built each table)."""
+    import uuid
+
+    job_id = uuid.uuid4()
+    conn.execute(
+        "INSERT INTO build_jobs (id, tenant_id, dataset, version) VALUES (%s, %s, %s, %s)",
+        (job_id, tenant, dataset, version),
+    )
+    return job_id

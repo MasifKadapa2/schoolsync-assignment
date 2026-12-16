@@ -124,3 +124,34 @@ class TenantRepo:
             " WHERE f.suggestion_id = s.id AND s.id = %s AND s.tenant_id = %s",
             (suggestion_id, self.tenant),
         )
+
+    # --- builds -----------------------------------------------------------------------------
+
+    def get_build(self, dataset: str, version: int) -> dict[str, Any] | None:
+        """The completed build a version serves, with the version's columns; None if never built."""
+        return self.conn.execute(
+            "SELECT b.version, b.rows_table, b.rejected_table, v.columns FROM builds b"
+            " JOIN dataset_versions v USING (tenant_id, dataset, version)"
+            " WHERE b.tenant_id = %s AND b.dataset = %s AND b.version = %s",
+            (self.tenant, dataset, version),
+        ).fetchone()
+
+    def default_build(self, dataset: str) -> dict[str, Any] | None:
+        """The build read when no version is named: the active version's, else the highest built version's."""
+        return self.conn.execute(
+            "SELECT b.version, b.rows_table, b.rejected_table, v.columns FROM builds b"
+            " JOIN dataset_versions v USING (tenant_id, dataset, version)"
+            " LEFT JOIN datasets d USING (tenant_id, dataset)"
+            " WHERE b.tenant_id = %s AND b.dataset = %s"
+            " ORDER BY (b.version = d.active_version) IS TRUE DESC, b.version DESC LIMIT 1",
+            (self.tenant, dataset),
+        ).fetchone()
+
+    def dataset_known(self, dataset: str) -> bool:
+        """The dataset has raw rows or saved versions for this school group."""
+        row = self.conn.execute(
+            "SELECT EXISTS (SELECT 1 FROM raw_records WHERE tenant_id = %(t)s AND dataset = %(d)s)"
+            " OR EXISTS (SELECT 1 FROM dataset_versions WHERE tenant_id = %(t)s AND dataset = %(d)s) AS found",
+            {"t": self.tenant, "d": dataset},
+        ).fetchone()
+        return bool(row["found"])

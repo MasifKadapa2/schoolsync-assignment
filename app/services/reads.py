@@ -62,7 +62,8 @@ def resolve(repo: TenantRepo, dataset: str, version: int | None) -> Target:
     return Target(build["version"], build["rows_table"], build["rejected_table"], Design.from_dicts(build["columns"]))
 
 
-def _start_snapshot(conn: Connection) -> None:
+def start_snapshot(conn: Connection) -> None:
+    """Begin a REPEATABLE READ, read-only transaction: every query until it ends sees one snapshot."""
     if conn.info.transaction_status != TransactionStatus.IDLE:
         conn.rollback()  # reads write nothing; start the page's own snapshot
     conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -98,7 +99,7 @@ def _page(
         version, after = cursor.version, cursor.after_seq
 
     for attempt in (1, 2):
-        _start_snapshot(repo.conn)
+        start_snapshot(repo.conn)
         target = resolve(repo, dataset, version)
         try:
             items = fetch(repo.conn, target, after, limit + 1)  # one extra row shows there is a next page

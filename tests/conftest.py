@@ -84,3 +84,31 @@ def client(app):
 
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def add_raw_rows(conn):
+    """Insert raw rows for a new, uniquely named dataset (like the public kit) and return its name.
+
+    rows: dicts (numbered from 1 in source_file), or (source_file, source_row, dict) tuples.
+    """
+    import uuid
+
+    from psycopg.types.json import Jsonb
+
+    def add(tenant: str, rows: list, name: str | None = None, source_file: str = "test.csv") -> str:
+        name = name or f"zz_{uuid.uuid4().hex[:10]}"
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO raw_records (tenant_id, dataset, source_file, source_row, row_data)"
+                " VALUES (%s, %s, %s, %s, %s)",
+                [
+                    (tenant, name, *row[:2], Jsonb(row[2]))
+                    if isinstance(row, tuple)
+                    else (tenant, name, source_file, i, Jsonb(row))
+                    for i, row in enumerate(rows, 1)
+                ],
+            )
+        return name
+
+    return add

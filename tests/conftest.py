@@ -62,13 +62,17 @@ TERM2_PREFIX = "t2_"  # term 2 tests use school groups t2_green_valley and t2_su
 
 
 @pytest.fixture(scope="session")
-def term2_db(seeded_db: str) -> str:
-    """Adds term 1 then term 2 rows under the t2_ school groups; the term 1 groups keep term 1 only."""
-    from tests.support import load_seed_as
+def term2_versions(seeded_db: str) -> dict[tuple[str, str], int]:
+    """Term 2 as it happens: under the t2_ school groups, term 1 rows arrive and every term 1 design
+    is saved (approved as a person would), then term 2 rows arrive. The term 1 groups keep term 1
+    only. Returns the term 1 version of each seed table, by (green_valley | sunrise, dataset).
+    """
+    from tests.support import load_seed_as, save_term_1_versions
 
     load_seed_as(seeded_db, term=1, prefix=TERM2_PREFIX)
+    versions = save_term_1_versions(seeded_db, prefix=TERM2_PREFIX)
     load_seed_as(seeded_db, term=2, prefix=TERM2_PREFIX)
-    return seeded_db
+    return versions
 
 
 @pytest.fixture

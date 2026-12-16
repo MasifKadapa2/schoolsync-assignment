@@ -98,3 +98,29 @@ class TenantRepo:
             " WHERE id = %s AND tenant_id = %s"
         )
         return self.conn.execute(query + (" FOR UPDATE" if lock else ""), (suggestion_id, self.tenant)).fetchone()
+
+    def approve_suggestion(
+        self, suggestion_id: UUID, design: list[dict], result: dict, approved_by: str | None
+    ) -> None:
+        """Record a person's approval: the design after their changes and the new result."""
+        self.conn.execute(
+            "UPDATE suggestions SET design = %s, decision = %s, result = %s, version = %s, approved_by = %s,"
+            " updated_at = now() WHERE id = %s AND tenant_id = %s",
+            (
+                Jsonb(design),
+                result["decision"],
+                Jsonb(result),
+                result["version"],
+                approved_by,
+                suggestion_id,
+                self.tenant,
+            ),
+        )
+
+    def clear_failures(self, suggestion_id: UUID) -> None:
+        """Forget a suggestion's failing values before its checks run again (only its own group's)."""
+        self.conn.execute(
+            "DELETE FROM check_failures f USING suggestions s"
+            " WHERE f.suggestion_id = s.id AND s.id = %s AND s.tenant_id = %s",
+            (suggestion_id, self.tenant),
+        )

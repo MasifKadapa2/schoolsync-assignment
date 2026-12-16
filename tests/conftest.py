@@ -58,6 +58,19 @@ def seeded_db(migrated_db: str) -> str:
     return migrated_db
 
 
+TERM2_PREFIX = "t2_"  # term 2 tests use school groups t2_green_valley and t2_sunrise
+
+
+@pytest.fixture(scope="session")
+def term2_db(seeded_db: str) -> str:
+    """Adds term 1 then term 2 rows under the t2_ school groups; the term 1 groups keep term 1 only."""
+    from tests.support import load_seed_as
+
+    load_seed_as(seeded_db, term=1, prefix=TERM2_PREFIX)
+    load_seed_as(seeded_db, term=2, prefix=TERM2_PREFIX)
+    return seeded_db
+
+
 @pytest.fixture
 def conn(migrated_db: str):
     """An autocommit connection to the test database, returning rows as dicts."""

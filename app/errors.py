@@ -57,10 +57,12 @@ def _request_id(request: Request) -> str | None:
     return request.scope.get("state", {}).get("request_id")
 
 
-# Validation errors on these routes get a more specific code than invalid_request.
+# Validation errors on these routes (by route name: the function's name) get a more specific
+# code than invalid_request. Names, not paths: a route included from a sub-router keeps its
+# short path ("/suggestions"), so the full path is not reliably there.
 _VALIDATION_CODES = {
-    "/v1/tenants/{tenant}/suggestions": "invalid_suggestion",
-    "/v1/tenants/{tenant}/suggestions/{suggestion_id}/approve": "invalid_approval",
+    "create_suggestion": "invalid_suggestion",
+    "approve_suggestion": "invalid_approval",
 }
 
 
@@ -77,7 +79,7 @@ async def _handle_problem(request: Request, exc: Problem) -> JSONResponse:
 async def _handle_validation(request: Request, exc: RequestValidationError) -> JSONResponse:
     errors = exc.errors()
     route = request.scope.get("route")
-    code = _VALIDATION_CODES.get(getattr(route, "path", ""), "invalid_request")
+    code = _VALIDATION_CODES.get(getattr(route, "name", ""), "invalid_request")
     # Echo where and what, never the submitted values themselves.
     listed = [{"loc": list(e.get("loc", ())), "msg": _describe(e).split(": ", 1)[1]} for e in errors]
     detail = "; ".join(_describe(e) for e in errors[:5]) + (f" (and {len(errors) - 5} more)" if len(errors) > 5 else "")

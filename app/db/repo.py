@@ -6,8 +6,10 @@ parameter.
 """
 
 from typing import Any
+from uuid import UUID
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
 
 
 class TenantRepo:
@@ -39,3 +41,60 @@ class TenantRepo:
             " WHERE tenant_id = %s AND dataset = %s AND version = %s",
             (self.tenant, dataset, version),
         ).fetchone()
+
+    def lock_dataset(self, dataset: str) -> None:
+        """Create the dataset's row if needed and lock it until the transaction ends.
+
+        Everything that reads the latest version and then saves a new one holds this lock, so two
+        requests for the same dataset take turns: the second sees the first's version.
+        """
+        self.conn.execute(
+            "INSERT INTO datasets (tenant_id, dataset) VALUES (%s, %s) ON CONFLICT (tenant_id, dataset) DO NOTHING",
+            (self.tenant, dataset),
+        )
+        self.conn.execute(
+            "SELECT 1 FROM datasets WHERE tenant_id = %s AND dataset = %s FOR UPDATE", (self.tenant, dataset)
+        )
+
+    def latest_version(self, dataset: str) -> dict[str, Any] | None:
+        return self.conn.execute(
+            "SELECT version, columns, design_hash FROM dataset_versions"
+            " WHERE tenant_id = %s AND dataset = %s ORDER BY version DESC LIMIT 1",
+            (self.tenant, dataset),
+        ).fetchone()
+
+    def insert_version(
+        self, dataset: str, version: int, columns: list[dict], design_hash: str, change_type: str, suggestion_id: UUID
+    ) -> None:
+        self.conn.execute(
+            "INSERT INTO dataset_versions (tenant_id, dataset, version, columns, design_hash, change_type,"
+            " suggestion_id) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (self.tenant, dataset, version, Jsonb(columns), design_hash, change_type, suggestion_id),
+        )
+
+    # --- suggestions ------------------------------------------------------------------------
+
+    def insert_suggestion(
+        self, suggestion_id: UUID, dataset: str, submitted: dict, design: list[dict], result: dict
+    ) -> None:
+        self.conn.execute(
+            "INSERT INTO suggestions (id, tenant_id, dataset, submitted, design, decision, result, version)"
+            " VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
+            (
+                suggestion_id,
+                self.tenant,
+                dataset,
+                Jsonb(submitted),
+                Jsonb(design),
+                result["decision"],
+                Jsonb(result),
+                result["version"],
+            ),
+        )
+
+    def get_suggestion(self, suggestion_id: UUID, lock: bool = False) -> dict[str, Any] | None:
+        query = (
+            "SELECT id, dataset, submitted, design, decision, result, version, approved_by FROM suggestions"
+            " WHERE id = %s AND tenant_id = %s"
+        )
+        return self.conn.execute(query + (" FOR UPDATE" if lock else ""), (suggestion_id, self.tenant)).fetchone()
